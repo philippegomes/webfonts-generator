@@ -1,11 +1,10 @@
 var fs = require('fs')
 var path = require('path')
-var _ = require('underscore')
 
 var webfontsGenerator = require('../src/index')
 
 var SRC = path.join(__dirname, 'src')
-var FILES = _.map(fs.readdirSync(SRC), function(file) {
+var FILES = fs.readdirSync(SRC).map(function(file) {
 	return path.join(SRC, file)
 })
 var OPTIONS = {
@@ -13,10 +12,14 @@ var OPTIONS = {
 	files: FILES,
 	fontName: 'fontName',
 	types: ['svg', 'ttf', 'woff', 'woff2', 'eot'],
-	html:  true
+	html: true
 }
 
-webfontsGenerator(OPTIONS, function(error) {
-	if (error) console.log('Fail!', error)
-	else console.log('Done!')
-})
+webfontsGenerator(OPTIONS)
+	.then(function() {
+		console.log('Done!')
+	})
+	.catch(function(error) {
+		console.log('Fail!', error)
+		process.exitCode = 1
+	})

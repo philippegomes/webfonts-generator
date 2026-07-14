@@ -1,3 +1,16 @@
+0.5.0
+
+* Require Node.js 18+.
+* Replace deprecated dependencies (`q`, `underscore`, `mkdirp`) with native APIs.
+* Update font generation libraries (`svgicons2svgfont`, `svg2ttf`, `ttf2woff`, `ttf2eot`).
+* Replace native `ttf2woff2` with pure-JS `wawoff2` (no native build step).
+* Replace `new Buffer()` with `Buffer.from` / `Buffer.alloc`.
+* Return a Promise when no callback is provided (callback API still supported).
+* Fix HTML preview font URLs (`cssFontsUrl` instead of broken `cssFontPath`).
+* Update SCSS template for modern Dart Sass (`!default` instead of `!global`).
+* Replace Travis CI with GitHub Actions.
+* Replace `node-sass` with `sass` in tests.
+
 0.4.0
 
 * Add woff2 support.
