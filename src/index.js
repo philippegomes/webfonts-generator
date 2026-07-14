@@ -1,7 +1,5 @@
 var fs = require('fs')
 var path = require('path')
-var mkdirp = require('mkdirp')
-var _ = require('underscore')
 
 var generateFonts = require('./generateFonts')
 var renderCss = require('./renderCss')
@@ -40,82 +38,116 @@ var DEFAULT_OPTIONS = {
 	normalize: true
 }
 
+function assign(target) {
+	var sources = Array.prototype.slice.call(arguments, 1)
+	sources.forEach(function(source) {
+		if (!source) return
+		Object.keys(source).forEach(function(key) {
+			target[key] = source[key]
+		})
+	})
+	return target
+}
+
 var webfont = function(options, done) {
 	if (options.cssFontsPath) {
 		console.log('Option "cssFontsPath" is deprecated. Use "cssFontsUrl" instead.')
 		options.cssFontsUrl = options.cssFontsPath
 	}
 
-	options = _.extend({}, DEFAULT_OPTIONS, options)
+	options = assign({}, DEFAULT_OPTIONS, options)
 
-	if (options.dest === undefined) return done(new Error('"options.dest" is undefined.'))
-	if (options.files === undefined) return done(new Error('"options.files" is undefined.'))
-	if (!options.files.length) return done(new Error('"options.files" is empty.'))
-
-	// We modify codepoints later, so we can't use same object from default options.
-	if (options.codepoints === undefined) options.codepoints = {}
-
-	options.names = _.map(options.files, options.rename)
-	if (options.cssDest === undefined) {
-		options.cssDest = path.join(options.dest, options.fontName + '.css')
-	}
-	if (options.htmlDest === undefined) {
-		options.htmlDest = path.join(options.dest, options.fontName + '.html')
-	}
-
-	// Warn about using deprecated template options.
-	for(var key in options.templateOptions) {
-		var value = options.templateOptions[key];
-		if(key === "baseClass") {
-			console.warn("[webfont-generator] Using deprecated templateOptions 'baseClass'. Use 'baseSelector' instead.");
-			options.templateOptions.baseSelector = "." + value;
-			delete options.templateOptions.baseClass;
-			break;
+	var promise = new Promise(function(resolve, reject) {
+		if (options.dest === undefined) {
+			return reject(new Error('"options.dest" is undefined.'))
 		}
-	}
+		if (options.files === undefined) {
+			return reject(new Error('"options.files" is undefined.'))
+		}
+		if (!options.files.length) {
+			return reject(new Error('"options.files" is empty.'))
+		}
 
-	options.templateOptions = _.extend({}, DEFAULT_TEMPLATE_OPTIONS, options.templateOptions)
+		// We modify codepoints later, so we can't use same object from default options.
+		if (options.codepoints === undefined) options.codepoints = {}
 
-	// Generates codepoints starting from `options.startCodepoint`,
-	// skipping codepoints explicitly specified in `options.codepoints`
-	var currentCodepoint = options.startCodepoint
-	var codepointsValues = _.values(options.codepoints)
-	function getNextCodepoint() {
-		while (_.contains(codepointsValues, currentCodepoint)) {
+		options.names = options.files.map(options.rename)
+		if (options.cssDest === undefined) {
+			options.cssDest = path.join(options.dest, options.fontName + '.css')
+		}
+		if (options.htmlDest === undefined) {
+			options.htmlDest = path.join(options.dest, options.fontName + '.html')
+		}
+
+		// Warn about using deprecated template options.
+		if (options.templateOptions) {
+			for (var key in options.templateOptions) {
+				var value = options.templateOptions[key]
+				if (key === 'baseClass') {
+					console.warn("[webfont-generator] Using deprecated templateOptions 'baseClass'. Use 'baseSelector' instead.")
+					options.templateOptions.baseSelector = '.' + value
+					delete options.templateOptions.baseClass
+					break
+				}
+			}
+		}
+
+		options.templateOptions = assign({}, DEFAULT_TEMPLATE_OPTIONS, options.templateOptions)
+
+		// Generates codepoints starting from `options.startCodepoint`,
+		// skipping codepoints explicitly specified in `options.codepoints`
+		var currentCodepoint = options.startCodepoint
+		var codepointsValues = Object.keys(options.codepoints).map(function(name) {
+			return options.codepoints[name]
+		})
+		function getNextCodepoint() {
+			while (codepointsValues.indexOf(currentCodepoint) !== -1) {
+				currentCodepoint++
+			}
+			var res = currentCodepoint
 			currentCodepoint++
+			return res
 		}
-		var res = currentCodepoint
-		currentCodepoint++
-		return res
-	}
-	_.each(options.names, function(name) {
-		if (!options.codepoints[name]) {
-			options.codepoints[name] = getNextCodepoint()
-		}
+		options.names.forEach(function(name) {
+			if (!options.codepoints[name]) {
+				options.codepoints[name] = getNextCodepoint()
+			}
+		})
+
+		generateFonts(options)
+			.then(function(result) {
+				if (options.writeFiles) writeResult(result, options)
+
+				result.generateCss = function(urls) {
+					return renderCss(options, urls)
+				}
+				resolve(result)
+			})
+			.catch(reject)
 	})
 
-	// TODO output
-	generateFonts(options)
-		.then(function(result) {
-			if (options.writeFiles) writeResult(result, options)
-
-			result.generateCss = function(urls) {
-				return renderCss(options, urls)
-			}
+	if (typeof done === 'function') {
+		promise.then(function(result) {
 			done(null, result)
+		}, function(err) {
+			done(err)
 		})
-		.catch(function(err) { done(err) })
+		// Avoid unhandled rejection when callers only use the callback API.
+		promise.catch(function() {})
+	}
+
+	return promise
 }
 
 function writeFile(content, dest) {
-	mkdirp.sync(path.dirname(dest))
+	fs.mkdirSync(path.dirname(dest), { recursive: true })
 	fs.writeFileSync(dest, content)
 }
 
 function writeResult(fonts, options) {
-	_.each(fonts, function(content, type) {
+	Object.keys(fonts).forEach(function(type) {
 		var filepath = path.join(options.dest, options.fontName + '.' + type)
-		writeFile(content, filepath)
+		writeFile(fonts[type], filepath)
 	})
 	if (options.css) {
 		var css = renderCss(options)

@@ -1,66 +1,87 @@
 var fs = require('fs')
-var path = require('path')
 var crypto = require('crypto')
-var _ = require('underscore')
 var handlebars = require('handlebars')
 var urlJoin = require('url-join')
 
-/** Caclulates hash based on options and source SVG files */
+/** Calculates hash based on options and source SVG files */
 var calcHash = function(options) {
 	var hash = crypto.createHash('md5')
 	options.files.forEach(function(file) {
 		hash.update(fs.readFileSync(file, 'utf8'))
 	})
-	hash.update(JSON.stringify(options))
+	hash.update(JSON.stringify({
+		fontName: options.fontName,
+		types: options.types,
+		codepoints: options.codepoints,
+		startCodepoint: options.startCodepoint,
+		normalize: options.normalize,
+		fontHeight: options.fontHeight,
+		descent: options.descent,
+		round: options.round,
+		formatOptions: options.formatOptions
+	}))
 	return hash.digest('hex')
 }
 
 var makeUrls = function(options) {
 	var hash = calcHash(options)
 	var baseUrl = options.cssFontsUrl && options.cssFontsUrl.replace(/\\/g, '/')
-	var urls = _.map(options.types, function(type) {
+	var urls = {}
+	options.types.forEach(function(type) {
 		var fontName = options.fontName + '.' + type + '?' + hash
-		return baseUrl ? urlJoin(baseUrl, fontName) : fontName
+		urls[type] = baseUrl ? urlJoin(baseUrl, fontName) : fontName
 	})
-	return _.object(options.types, urls)
+	return urls
 }
-
 
 var makeSrc = function(options, urls) {
 	var templates = {
-		eot: _.template('url("<%= url %>?#iefix") format("embedded-opentype")'),
-		woff2: _.template('url("<%= url %>") format("woff2")'),
-		woff: _.template('url("<%= url %>") format("woff")'),
-		ttf: _.template('url("<%= url %>") format("truetype")'),
-		svg: _.template('url("<%= url %>#<%= fontName %>") format("svg")')
+		eot: function(ctx) {
+			return 'url("' + ctx.url + '?#iefix") format("embedded-opentype")'
+		},
+		woff2: function(ctx) {
+			return 'url("' + ctx.url + '") format("woff2")'
+		},
+		woff: function(ctx) {
+			return 'url("' + ctx.url + '") format("woff")'
+		},
+		ttf: function(ctx) {
+			return 'url("' + ctx.url + '") format("truetype")'
+		},
+		svg: function(ctx) {
+			return 'url("' + ctx.url + '#' + ctx.fontName + '") format("svg")'
+		}
 	}
 
 	// Order used types according to 'options.order'.
-	var orderedTypes = _.filter(options.order, function(type) {
+	var orderedTypes = options.order.filter(function(type) {
 		return options.types.indexOf(type) !== -1
 	})
 
-	var src = _.map(orderedTypes, function(type) {
+	return orderedTypes.map(function(type) {
 		return templates[type]({
 			url: urls[type],
 			fontName: options.fontName
 		})
 	}).join(',\n')
-
-	return src
 }
 
 var makeCtx = function(options, urls) {
 	// Transform codepoints to hex strings
-	var codepoints = _.object(_.map(options.codepoints, function(codepoint, name) {
-		return [name, codepoint.toString(16)]
-	}))
+	var codepoints = {}
+	Object.keys(options.codepoints).forEach(function(name) {
+		codepoints[name] = options.codepoints[name].toString(16)
+	})
 
-	return _.extend({
+	var ctx = {
 		fontName: options.fontName,
 		src: makeSrc(options, urls),
 		codepoints: codepoints
-	}, options.templateOptions)
+	}
+	Object.keys(options.templateOptions || {}).forEach(function(key) {
+		ctx[key] = options.templateOptions[key]
+	})
+	return ctx
 }
 
 var renderCss = function(options, urls) {

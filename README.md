@@ -1,8 +1,5 @@
 # webfonts-generator
 
-
-[![Build Status](https://travis-ci.org/sunflowerdeath/webfonts-generator.svg?branch=master)](https://travis-ci.org/sunflowerdeath/webfonts-generator)
-
 Generator of webfonts from SVG icons.
 
 Features:
@@ -10,6 +7,8 @@ Features:
 * Supported font formats: WOFF2, WOFF, EOT, TTF and SVG.
 * Supported browsers: IE8+.
 * Generates CSS files and HTML preview, allows to use custom templates.
+* Promise and callback APIs.
+* Requires Node.js 18+.
 
 ## Install
 
@@ -22,6 +21,20 @@ npm install --save-dev webfonts-generator
 ```js
 const webfontsGenerator = require('webfonts-generator');
 
+// Promise API
+webfontsGenerator({
+  files: [
+    'src/dropdown.svg',
+    'src/close.svg',
+  ],
+  dest: 'dest/',
+}).then(function() {
+  console.log('Done!');
+}).catch(function(error) {
+  console.log('Fail!', error);
+});
+
+// Callback API (still supported)
 webfontsGenerator({
   files: [
     'src/dropdown.svg',
@@ -34,10 +47,12 @@ webfontsGenerator({
   } else {
     console.log('Done!');
   }
-})
+});
 ```
 
 ## webfontsGenerator(options, done)
+
+Returns a `Promise` that resolves with the result object. If `done` is provided, it is also called as `done(error, result)`.
 
 ### options
 
@@ -49,6 +64,7 @@ Object with options. See the list of options.
 
 Type: `function(error, result)`
 
+Optional callback.
 ## List of options
 
 ### files
@@ -233,7 +249,7 @@ Specific per format arbitrary options to pass to the generator
 format and matching generator:
 - `svg` - [svgicons2svgfont](https://github.com/nfroidure/svgicons2svgfont).
 - `ttf` - [svg2ttf](https://github.com/fontello/svg2ttf).
-- `woff2` - [ttf2woff2](https://github.com/nfroidure/ttf2woff2).
+- `woff2` - [wawoff2](https://github.com/fontello/wawoff2).
 - `woff` - [ttf2woff](https://github.com/fontello/ttf2woff).
 - `eot` - [ttf2eot](https://github.com/fontello/ttf2eot).
 
